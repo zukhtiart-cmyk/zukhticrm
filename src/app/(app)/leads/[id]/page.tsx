@@ -10,6 +10,7 @@ import { LeadForm } from "../lead-form";
 import { leadFormOptions } from "../data";
 import { FollowUpDraft } from "./follow-up";
 import { whatsappConfigured } from "@/lib/whatsapp";
+import { TasteCard } from "@/components/taste-card";
 
 export default async function LeadPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -88,6 +89,7 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
               <FollowUpDraft leadId={lead.id} phone={lead.phone} whatsappLive={whatsappConfigured()} />
             </Section>
           )}
+          <TasteCard taste={lead.taste} recordHref={`/meetings?for=lead:${lead.id}`} />
           <Section title="Log a call, message or meeting">
             <form action={logActivity} className="grid gap-3">
               <input type="hidden" name="id" value={lead.id} />

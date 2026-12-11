@@ -8,6 +8,7 @@ import { addVisit, deleteVisit, updateProject, updateStage } from "../actions";
 import { disablePortal, enablePortal } from "../design-actions";
 import { CopyButton } from "@/components/copy-button";
 import { appBaseUrl, portalPath } from "@/lib/portal";
+import { TasteCard } from "@/components/taste-card";
 
 export default async function ProjectOverview({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -114,6 +115,7 @@ export default async function ProjectOverview({ params }: { params: Promise<{ id
       </div>
 
       <div className="grid content-start gap-5">
+        {can(user.role, "leads") && <TasteCard taste={project.taste} recordHref={`/meetings?for=project:${project.id}`} />}
         <Section title="Client">
           <p className="font-semibold">{project.client.name}</p>
           <a href={`https://wa.me/${project.client.phone.replace(/\D/g, "")}`} target="_blank" className="text-sm font-semibold text-olive hover:underline">

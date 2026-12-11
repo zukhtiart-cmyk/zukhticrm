@@ -18,6 +18,8 @@ export type AppSettings = {
   quoteNotes: QuoteNotes;
   /** Letterhead on quotes and PDFs. Logo is a PNG saved with saveFile. */
   company: CompanyProfile;
+  /** Google Drive folder the team's phones sync glasses recordings into. */
+  meetingsDrive: { folderId: string; lastCheckedAt: string | null; lastResult: string | null; lastError: string | null };
 };
 
 export type CompanyProfile = { name: string; tagline: string; logoUrl: string | null; website: string; email: string };
@@ -27,6 +29,7 @@ const DEFAULTS: AppSettings = {
   weeklySummary: true,
   dailySummary: true,
   quoteNotes: DEFAULT_NOTES,
+  meetingsDrive: { folderId: "", lastCheckedAt: null, lastResult: null, lastError: null },
   company: { name: "Zukhti Home", tagline: "Turnkey interiors", logoUrl: null, website: "zukhti.com", email: "hello@zukhti.com" },
   // Starting values only — check and update them on the Rates page.
   fxRates: { asOf: "not set", perINR: { INR: 1, AED: 23, CNY: 12, USD: 85, EUR: 92 } },

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { buildDailyReport, sendAmcReminders, sendDailyReport } from "@/lib/daily-report";
 import { getSettings } from "@/lib/settings";
+import { kickMeetings } from "@/lib/meetings";
 
 export const maxDuration = 120;
 
@@ -13,5 +14,7 @@ export async function GET(req: Request) {
   const report = await buildDailyReport();
   const { dailySummary } = await getSettings();
   const sent = dailySummary ? await sendDailyReport(report.body) : [];
+  // Also check the meetings Drive folder (in its own background run).
+  await kickMeetings(appUrl);
   return NextResponse.json({ day: report.day, ai: report.ai, sent, amc });
 }

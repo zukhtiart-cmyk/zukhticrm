@@ -2,22 +2,26 @@ import { get } from "@vercel/blob";
 import { and, eq } from "drizzle-orm";
 import { clients, db, projects, users } from "@/db";
 import { getSession } from "@/lib/auth";
-import { officeScope } from "@/lib/permissions";
+import { can, officeScope } from "@/lib/permissions";
 
 /**
  * Serves files from a private Blob store.
  * Paths look like photos/<projectId>/…, designs/<projectId>/…, voice/<projectId>/…, bills/<projectId>/…, handover/<projectId>/….
  * Allowed for signed-in staff who can see that project, or a client portal link (?t=) for the same project.
+ * meetings/… (recorded client meetings) is for staff who work with leads; brand/… (logo) for any signed-in staff.
  */
 export async function GET(req: Request, { params }: { params: Promise<{ path: string[] }> }) {
   const { path } = await params;
   const pathname = path.map(decodeURIComponent).join("/");
   const [kind, projectId] = path;
-  if (!["photos", "designs", "voice", "bills", "handover"].includes(kind) || !projectId || pathname.includes("..")) return new Response("Not found", { status: 404 });
+  if (!["photos", "designs", "voice", "bills", "handover", "meetings", "brand"].includes(kind) || !projectId || pathname.includes("..")) return new Response("Not found", { status: 404 });
 
   let allowed = false;
   const session = await getSession();
-  if (session) {
+  if (session && (kind === "meetings" || kind === "brand")) {
+    const user = await db.query.users.findFirst({ where: eq(users.id, session.userId) });
+    allowed = !!user?.active && (kind === "brand" || can(user.role, "leads"));
+  } else if (session) {
     const user = await db.query.users.findFirst({ where: eq(users.id, session.userId) });
     if (user?.active) {
       const scope = officeScope(user);
@@ -26,7 +30,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ path: st
   }
   const token = new URL(req.url).searchParams.get("t");
   // Voice notes and bills are staff-only; never reachable with a portal link.
-  if (!allowed && token && kind !== "voice" && kind !== "bills") {
+  if (!allowed && token && kind !== "voice" && kind !== "bills" && kind !== "meetings" && kind !== "brand") {
     const client = await db.query.clients.findFirst({ where: eq(clients.portalToken, token), columns: { id: true } });
     if (client) allowed = !!(await db.query.projects.findFirst({ where: and(eq(projects.id, projectId), eq(projects.clientId, client.id)), columns: { id: true } }));
   }
@@ -39,7 +43,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ path: st
     try {
       const buf = await readFile(nodePath.join(process.cwd(), "public", "uploads", pathname));
       const ext = pathname.split(".").pop()?.toLowerCase() ?? "";
-      const type = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", pdf: "application/pdf", webm: "audio/webm" }[ext] ?? "application/octet-stream";
+      const type = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", pdf: "application/pdf", webm: kind === "meetings" ? "video/webm" : "audio/webm", mp4: "video/mp4", m4a: "audio/mp4", mp3: "audio/mpeg" }[ext] ?? "application/octet-stream";
       return new Response(new Uint8Array(buf), { headers: { "Content-Type": type, "Cache-Control": "private, max-age=3600" } });
     } catch {
       return new Response("Not found", { status: 404 });

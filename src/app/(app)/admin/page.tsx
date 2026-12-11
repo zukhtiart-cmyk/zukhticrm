@@ -18,6 +18,9 @@ import {
   updateOffice,
 } from "./actions";
 import { CompanyForm } from "./company-form";
+import { CopyButton } from "@/components/copy-button";
+import { driveConfigured, serviceAccountEmail } from "@/lib/gdrive";
+import { checkDriveNow, saveDriveFolder } from "../meetings/actions";
 import { saveWhatsappSettings } from "../inbox/actions";
 import { getSettings } from "@/lib/settings";
 import { appBaseUrl } from "@/lib/portal";
@@ -25,6 +28,7 @@ import { AiCheck } from "./ai-check";
 import { templateConfigured, whatsappConfigured } from "@/lib/whatsapp";
 
 export const metadata = { title: "Team" };
+export const maxDuration = 300;
 
 export default async function AdminPage() {
   const me = await requireUser("admin");
@@ -74,8 +78,10 @@ export default async function AdminPage() {
     [
       "ELEVENLABS_API_KEY",
       !!process.env.ELEVENLABS_API_KEY,
-      "Zuki's natural voice, and listening on desk devices",
+      "Zuki's natural voice, listening on desk devices, and transcribing recorded meetings",
     ],
+    ["APP_URL", !!process.env.APP_URL, "The CRM's own web address (https://…), so meeting recordings can be transcribed"],
+    ["GOOGLE_SERVICE_ACCOUNT_JSON", driveConfigured(), "Meeting recordings come in by themselves from a Google Drive folder"],
   ];
   return (
     <>
@@ -369,6 +375,68 @@ export default async function AdminPage() {
             </p>
           </div>
         </Section>
+
+        <section id="meetings-drive" className="scroll-mt-6">
+          <Section title="Meeting recordings from Google Drive">
+            <div className="grid gap-4 text-sm">
+              {!driveConfigured() ? (
+                <ol className="grid list-decimal gap-1.5 pl-5 text-muted">
+                  <li>
+                    In <b>Google Cloud console</b> make a project, turn on the <b>Google Drive API</b>, then create a <b>service account</b> and a JSON key for it.
+                  </li>
+                  <li>
+                    In Vercel → Settings → Environment Variables add <code className="rounded bg-ivory px-1">GOOGLE_SERVICE_ACCOUNT_JSON</code> with the whole JSON key file, and redeploy.
+                  </li>
+                  <li>Come back here: you&apos;ll see the email to share the folder with.</li>
+                </ol>
+              ) : (
+                <div className="flex flex-wrap items-center gap-2 rounded-xl bg-paper p-3">
+                  <span>Share the Drive folder (as Viewer) with</span>
+                  <code className="rounded bg-white px-1.5 py-0.5 text-xs">{serviceAccountEmail()}</code>
+                  <CopyButton text={serviceAccountEmail() ?? ""} label="Copy email" />
+                </div>
+              )}
+              <form action={saveDriveFolder} className="grid gap-2 sm:grid-cols-[1fr_auto] sm:items-end">
+                <div>
+                  <label className="label">Drive folder link or ID</label>
+                  <input name="folder" defaultValue={wa.meetingsDrive.folderId} placeholder="https://drive.google.com/drive/folders/…" className="input" />
+                </div>
+                <button className="btn-primary">Save folder</button>
+              </form>
+              {wa.meetingsDrive.folderId && (
+                <div className="flex flex-wrap items-center gap-3 text-xs text-muted">
+                  <span>
+                    {wa.meetingsDrive.lastCheckedAt ? `Last checked ${new Date(wa.meetingsDrive.lastCheckedAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}` : "Not checked yet"}
+                    {wa.meetingsDrive.lastResult ? ` · ${wa.meetingsDrive.lastResult.split(" · ")[0]}` : ""}
+                  </span>
+                  {wa.meetingsDrive.lastError && <span className="text-clay">{wa.meetingsDrive.lastError}</span>}
+                  <form action={checkDriveNow}>
+                    <button className="btn-ghost px-3 py-1 text-xs">Check now</button>
+                  </form>
+                </div>
+              )}
+              <details className="text-muted">
+                <summary className="cursor-pointer font-semibold text-brass">How each person&apos;s phone sends recordings</summary>
+                <ol className="mt-2 grid list-decimal gap-1.5 pl-5">
+                  <li>
+                    Inside the folder make one sub-folder per person, named with their CRM email (or first name) — e.g. <i>{team.find((u) => u.role === "DESIGNER")?.email ?? "designer@zukhti.com"}</i>. Recordings in it are filed as theirs.
+                  </li>
+                  <li>In the Meta AI app, turn on automatic import so glasses photos and videos save to the phone.</li>
+                  <li>
+                    <b>Android:</b> install <b>FolderSync</b> (or Autosync for Google Drive), sign in to the Google account that owns the folder, and sync the phone&apos;s Meta AI folder (usually <i>DCIM/Meta AI</i>) one way <i>to</i> their sub-folder, on Wi-Fi.
+                  </li>
+                  <li>
+                    <b>iPhone:</b> background folder sync isn&apos;t possible — open the video and tap <b>Share → Zukhti</b> (add the CRM to the home screen first), or upload on the Meetings page.
+                  </li>
+                  <li>
+                    The CRM checks the folder whenever someone uses it, and once a day. For checks every few minutes, set a free scheduler (e.g. cron-job.org) to open <code className="rounded bg-ivory px-1">/api/cron/meetings?secret=CRON_SECRET</code> every 10 minutes.
+                  </li>
+                </ol>
+              </details>
+              <p className="text-xs text-muted">Tell clients meetings are recorded to capture their preferences, and switch the glasses off if they&apos;d rather not.</p>
+            </div>
+          </Section>
+        </section>
 
         <Section title="Company letterhead">
           <CompanyForm company={wa.company} />

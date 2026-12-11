@@ -104,6 +104,8 @@ export const leads = pgTable("leads", {
     .references(() => offices.id),
   ownerId: text("owner_id").references(() => users.id),
   clientId: text("client_id").references(() => clients.id),
+  /** What the client likes and dislikes, gathered from recorded meetings — see lib/meeting-types. */
+  taste: jsonb("taste").$type<Record<string, unknown>>(),
   createdAt: created(),
   updatedAt: timestamp("updated_at", { withTimezone: true })
     .notNull()
@@ -148,6 +150,8 @@ export const projects = pgTable("projects", {
   careNotes: text("care_notes"),
   /** How the quotation is presented (price style, GST, round total, room sizes, notes) — see lib/quote-setup. */
   quoteSetup: jsonb("quote_setup").$type<Record<string, unknown>>(),
+  /** What the client likes and dislikes, gathered from recorded meetings — see lib/meeting-types. */
+  taste: jsonb("taste").$type<Record<string, unknown>>(),
   createdAt: created(),
 });
 
@@ -746,3 +750,43 @@ export const snagsRelations = relations(snags, ({ one }) => ({
 }));
 export const devicesRelations = relations(devices, ({ one }) => ({ user: one(users, { fields: [devices.userId], references: [users.id] }) }));
 export const warrantiesRelations = relations(warranties, ({ one }) => ({ project: one(projects, { fields: [warranties.projectId], references: [projects.id] }) }));
+
+/**
+ * A recorded client meeting or site walk (smart glasses, phone): transcribed, read by AI for the client's
+ * likes and dislikes, and matched to a lead or project.
+ */
+export const meetings = pgTable("meetings", {
+  id: id(),
+  /** Who recorded it (from the uploader, or the Drive sub-folder it synced into). */
+  userId: text("user_id").references(() => users.id, { onDelete: "set null" }),
+  /** upload | share | drive */
+  source: text("source").notNull().default("upload"),
+  driveFileId: text("drive_file_id").unique(),
+  /** Stored file (/files/… or a Blob URL); null for Drive files, which stay in Drive. */
+  mediaUrl: text("media_url"),
+  mediaType: text("media_type").notNull().default("video/mp4"),
+  fileName: text("file_name"),
+  sizeBytes: integer("size_bytes"),
+  durationSec: integer("duration_sec"),
+  recordedAt: timestamp("recorded_at", { withTimezone: true }).notNull(),
+  leadId: text("lead_id").references(() => leads.id, { onDelete: "set null" }),
+  projectId: text("project_id").references(() => projects.id, { onDelete: "set null" }),
+  /** time | name | manual | none */
+  matchMethod: text("match_method"),
+  matchNote: text("match_note"),
+  /** queued | transcribing | thinking | needs_client | done | failed */
+  status: text("status").notNull().default("queued"),
+  error: text("error"),
+  transcript: jsonb("transcript").$type<{ text: string; segments: { speaker: string; start: number; end: number; text: string }[] }>(),
+  insights: jsonb("insights").$type<Record<string, unknown>>(),
+  /** Still pictures: frames taken from the video, and glasses photos from the same visit. */
+  photos: jsonb("photos").$type<string[]>(),
+  /** Taste from this meeting has been added to the lead / project profile. */
+  appliedTo: text("applied_to"),
+  createdAt: created(),
+});
+export const meetingsRelations = relations(meetings, ({ one }) => ({
+  user: one(users, { fields: [meetings.userId], references: [users.id] }),
+  lead: one(leads, { fields: [meetings.leadId], references: [leads.id] }),
+  project: one(projects, { fields: [meetings.projectId], references: [projects.id] }),
+}));

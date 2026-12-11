@@ -7,6 +7,7 @@ import {
   BookOpen,
   ClipboardCheck,
   FolderKanban,
+  Glasses,
   HandCoins,
   HardHat,
   Home,
@@ -23,6 +24,7 @@ const ICONS = {
   home: Home,
   dashboard: BarChart3,
   leads: Users,
+  meetings: Glasses,
   projects: FolderKanban,
   inbox: MessageCircle,
   procurement: Package,
@@ -38,6 +40,7 @@ const ICONS = {
 const MOBILE: (keyof typeof ICONS)[] = [
   "home",
   "leads",
+  "meetings",
   "projects",
   "inbox",
   "voice",
