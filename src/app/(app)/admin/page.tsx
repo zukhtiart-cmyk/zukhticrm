@@ -80,6 +80,7 @@ export default async function AdminPage() {
       !!process.env.ELEVENLABS_API_KEY,
       "Zuki's natural voice, listening on desk devices, and transcribing recorded meetings",
     ],
+    ["RUNPOD_API_KEY", !!(process.env.RUNPOD_API_KEY && process.env.RUNPOD_ENDPOINT_ID), "Real renders: Blender on a cloud GPU (also needs RUNPOD_ENDPOINT_ID)"],
     ["APP_URL", !!process.env.APP_URL, "The CRM's own web address (https://…), so meeting recordings can be transcribed"],
     ["GOOGLE_SERVICE_ACCOUNT_JSON", driveConfigured(), "Meeting recordings come in by themselves from a Google Drive folder"],
   ];

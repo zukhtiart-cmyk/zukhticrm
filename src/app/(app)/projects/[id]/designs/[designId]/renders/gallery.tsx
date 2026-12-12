@@ -2,8 +2,32 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { MOODS, type Shot } from "@/lib/themes";
-import { deleteRender, makePhotoReal, makeVideo, makeWalkthrough, setRenderChosen } from "../../../../render-actions";
+import { MOODS, type Look, type Shot } from "@/lib/themes";
+import type { HomeScene } from "@/lib/home-scene";
+import { deleteRender, makePhotoReal, makeRealRender, makeVideo, makeWalkthrough, setRenderChosen } from "../../../../render-actions";
+
+/** Uploads the exported 3D scene: straight to the file store in production, through the app locally. */
+async function uploadScene(projectId: string, glb: Blob, direct: boolean) {
+  if (!direct) {
+    const f = new FormData();
+    f.set("projectId", projectId);
+    f.set("file", new File([glb], "scene.glb", { type: "model/gltf-binary" }));
+    const r = await fetch("/api/renders/upload-local", { method: "POST", body: f });
+    const j = (await r.json()) as { url?: string; error?: string };
+    if (!j.url) throw new Error(j.error || "Upload failed");
+    return j.url;
+  }
+  const { upload } = await import("@vercel/blob/client");
+  const opts = { handleUploadUrl: "/api/renders/upload", contentType: "model/gltf-binary", multipart: glb.size > 50 * 1024 * 1024 };
+  const name = `designs/${projectId}/scenes/scene.glb`;
+  try {
+    const b = await upload(name, glb, { ...opts, access: "private" });
+    return `/files/${b.pathname}`;
+  } catch (e) {
+    if (!/public|access/i.test((e as Error).message)) throw e;
+    return (await upload(name, glb, { ...opts, access: "public" })).url;
+  }
+}
 
 type R = { id: string; shotId: string | null; parentId: string | null; kind: string; status: string; url: string | null; error: string | null; chosen: boolean; prompt: string | null };
 type ShotP = Shot & { prompt: string };
@@ -32,7 +56,32 @@ function Compare({ before, after, onClose }: { before: string; after: string; on
   );
 }
 
-export function RendersGallery({ projectId, designId, shots, renders, focus, canEdit }: { projectId: string; designId: string; shots: ShotP[]; renders: R[]; focus?: string; canEdit: boolean }) {
+export function RendersGallery({
+  projectId,
+  designId,
+  shots,
+  renders,
+  focus,
+  canEdit,
+  scene,
+  look,
+  realReady,
+  direct,
+  qualities,
+}: {
+  projectId: string;
+  designId: string;
+  shots: ShotP[];
+  renders: R[];
+  focus?: string;
+  canEdit: boolean;
+  scene: HomeScene;
+  look: Look;
+  realReady: boolean;
+  direct: boolean;
+  qualities: { id: string; label: string; minutes: string }[];
+}) {
+  const [quality, setQuality] = useState<Record<string, string>>({});
   const router = useRouter();
   const [msg, setMsg] = useState<{ text: string; bad?: boolean } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -113,6 +162,44 @@ export function RendersGallery({ projectId, designId, shots, renders, focus, can
                 {s.name} <span className="text-xs font-normal text-muted">· {MOODS[s.mood].label}</span>
               </p>
               {canEdit && (
+                <div className="grid gap-2 rounded-xl border border-line bg-white p-2.5">
+                  <p className="text-xs font-semibold">
+                    🎥 Real render <span className="font-normal text-muted">— exact room, real light (Blender)</span>
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <select value={quality[s.id] ?? "preview"} onChange={(e) => setQuality((q) => ({ ...q, [s.id]: e.target.value }))} className="input w-auto py-1 text-xs" aria-label="Quality">
+                      {qualities.map((q) => (
+                        <option key={q.id} value={q.id}>
+                          {q.label} · ~{q.minutes} min
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      disabled={!!busy || !realReady}
+                      title={realReady ? "" : "Add RUNPOD_API_KEY and RUNPOD_ENDPOINT_ID in Vercel first"}
+                      onClick={async () => {
+                        const q = quality[s.id] ?? "preview";
+                        setBusy(`real-${s.id}`);
+                        setMsg({ text: "Preparing the 3D scene…" });
+                        try {
+                          const { exportShot } = await import("@/components/home3d/export-glb");
+                          const { glb, job } = await exportShot(scene, look, s);
+                          const sceneUrl = await uploadScene(projectId, glb, direct);
+                          await run(`real-${s.id}`, () => makeRealRender(fd({ shotId: s.id, sceneUrl, job: JSON.stringify(job), quality: q })), `Rendering in Blender… it appears here in about ${qualities.find((x) => x.id === q)?.minutes ?? "a few"} minutes.`);
+                        } catch (e) {
+                          setMsg({ text: (e as Error).message || "Couldn't prepare the scene.", bad: true });
+                          setBusy(null);
+                        }
+                      }}
+                      className="btn-primary py-1.5 text-xs"
+                    >
+                      {busy === `real-${s.id}` ? "Preparing…" : "Render"}
+                    </button>
+                  </div>
+                </div>
+              )}
+              {canEdit && (
                 <>
                   <textarea value={prompts[s.id] ?? ""} onChange={(e) => setPrompts((p) => ({ ...p, [s.id]: e.target.value }))} rows={6} className="input text-xs leading-snug" aria-label="Instruction" />
                   <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -156,6 +243,7 @@ export function RendersGallery({ projectId, designId, shots, renders, focus, can
                         </div>
                       )}
                       {p.status === "failed" && <p className="rounded-lg bg-clay-soft p-3 text-xs text-clay">{p.error ?? "It didn't work."}</p>}
+                      <span className="text-[11px] font-semibold text-muted">{p.prompt?.startsWith("cycles:") ? `🎥 Real render · ${qualities.find((q) => q.id === p.prompt!.slice(7))?.label ?? ""}` : "✨ AI photo-real"}</span>
                       {p.status === "ready" && p.url && (
                         <button type="button" onClick={() => s.url && setCompare({ before: s.url, after: p.url! })} className="block" title="Compare with the 3D view">
                           {/* eslint-disable-next-line @next/next/no-img-element */}

@@ -331,6 +331,16 @@ export type Mats = ReturnType<typeof makeMaterials>;
 
 /** Every material the house needs, for one theme (a room's theme includes its own overrides). */
 export function makeMaterials(p: Theme) {
+  const all = makeMaterialSet(p);
+  // Names travel into exported 3D files, so the real-render worker knows what each surface is (zk_glass, zk_floor, …).
+  for (const [k, v] of Object.entries(all)) {
+    if (k === "kit") continue;
+    for (const m of Array.isArray(v) ? v : [v]) if (m instanceof THREE.Material) m.name = `zk_${k}`;
+  }
+  return all;
+}
+
+function makeMaterialSet(p: Theme) {
   const std = (o: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial(o);
   const fw = p.feature;
   const featureMap =

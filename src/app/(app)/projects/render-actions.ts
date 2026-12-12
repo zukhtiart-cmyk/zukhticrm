@@ -9,6 +9,7 @@ import { readStoredFile, saveFile } from "@/lib/storage";
 import { normaliseLook } from "@/lib/themes";
 import { CREDITS, makePhotos, meltflexReady, startVideo, startWorld, type DesignLevel, type JobResult } from "@/lib/meltflex";
 import { signSource } from "@/lib/render-sign";
+import { QUALITY, realRenderReady, startRealRender, type Quality } from "@/lib/realrender";
 import { assertProjectAccess } from "./data";
 
 const done = (id: string) => revalidatePath(`/projects/${id}`, "layout");
@@ -135,6 +136,48 @@ export async function makeWalkthrough(form: FormData) {
     after(async () => {
       try {
         await setJob(row.id, await startWorld({ image: await dataUrl(p.url!), name }));
+      } catch (e) {
+        await fail([row.id], e);
+      }
+    });
+    done(project.id);
+    return { id: row.id };
+  } catch (e) {
+    return { error: (e as Error).message };
+  }
+}
+
+/**
+ * A real render (Blender Cycles on a GPU) of a saved shot. The browser has already exported the shot's 3D scene
+ * as a GLB file and uploaded it; here we queue the job and the gallery checks back.
+ */
+export async function makeRealRender(form: FormData) {
+  try {
+    if (!realRenderReady()) return { error: "Real renders aren't set up yet — add RUNPOD_API_KEY and RUNPOD_ENDPOINT_ID in Vercel (see render-worker/README.md)." };
+    const { user, project, d } = await load(String(form.get("projectId")), String(form.get("id")));
+    const look = normaliseLook(d.look, d.render?.interiorStyle);
+    const shot = look.shots.find((s) => s.id === String(form.get("shotId")));
+    if (!shot) return { error: "Save the view as a shot first." };
+    const sceneUrl = String(form.get("sceneUrl") ?? "");
+    const mine = sceneUrl.startsWith(`/files/designs/${project.id}/`) || /^https:\/\/[a-z0-9.-]+\.blob\.vercel-storage\.com\/designs\//.test(sceneUrl);
+    if (!mine) return { error: "The 3D scene upload didn't come through. Try again." };
+    let job: Record<string, unknown>;
+    try {
+      job = JSON.parse(String(form.get("job") ?? "{}"));
+    } catch {
+      return { error: "Bad render settings." };
+    }
+    const quality = (Object.keys(QUALITY).includes(String(form.get("quality"))) ? String(form.get("quality")) : "preview") as Quality;
+    const q = QUALITY[quality];
+    const [row] = await db
+      .insert(designRenders)
+      .values({ designId: d.id, shotId: shot.id, kind: "photo", status: "working", prompt: `cycles:${quality}`, sourceUrl: shot.url ?? null, sceneUrl, createdById: user.id })
+      .returning({ id: designRenders.id });
+    const src = `${await origin()}/api/renders/scene/${row.id}?${signSource(`scene:${row.id}`, 6 * 3600)}`;
+    after(async () => {
+      try {
+        const jobId = await startRealRender({ ...job, scene_url: src, width: q.width, height: q.height, samples: q.samples, quality });
+        await db.update(designRenders).set({ poll: `runpod:${jobId}`, updatedAt: new Date() }).where(eq(designRenders.id, row.id));
       } catch (e) {
         await fail([row.id], e);
       }

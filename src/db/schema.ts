@@ -556,6 +556,8 @@ export const designRenders = pgTable("design_renders", {
   prompt: text("prompt"),
   /** Our 3D picture it started from. */
   sourceUrl: text("source_url"),
+  /** Real renders: the exported 3D scene (GLB) the Blender worker rendered. */
+  sceneUrl: text("scene_url"),
   /** The result: a stored picture, a video link, or the walk-through viewer link. */
   url: text("url"),
   worldId: text("world_id"),

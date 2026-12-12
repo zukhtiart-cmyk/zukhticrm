@@ -7,6 +7,7 @@ import { normaliseScene } from "@/lib/home-scene";
 import { normaliseLook } from "@/lib/themes";
 import { renderPrompt } from "@/lib/render-prompt";
 import { CREDITS, meltflexReady } from "@/lib/meltflex";
+import { QUALITY, realRenderReady } from "@/lib/realrender";
 import { assertProjectAccess } from "../../../../data";
 import { RendersGallery } from "./gallery";
 
@@ -32,12 +33,19 @@ export default async function RendersPage({ params, searchParams }: { params: Pr
           <h2 className="text-lg font-bold">
             Photo-real · {d.title} <span className="text-sm font-normal text-muted">v{d.version}</span>
           </h2>
-          <p className="text-sm text-muted">Each saved view becomes a photo-real picture. From a picture you can make a short video or an explorable walk-through. Star the best ones to show the client.</p>
+          <p className="text-sm text-muted">
+            Each saved view can be rendered two ways: <b>Real render</b> (Blender, exact room and real light) or <b>AI photo-real</b> (quick, may change details). From a picture you can make a short video or an explorable walk-through. Star the best ones to show the client.
+          </p>
         </div>
         <p className="text-xs text-muted">
           Credits: picture {CREDITS.photo.quick} (lite {CREDITS.photo.lite}, pro {CREDITS.photo.pro}) · video {CREDITS.video[4]}–{CREDITS.video[8]} · walk-through {CREDITS.world}
         </p>
       </div>
+      {!realRenderReady() && (
+        <p className="rounded-xl bg-brass-soft px-3 py-2 text-sm">
+          <b>Real renders</b> (Blender on a cloud GPU) need <code>RUNPOD_API_KEY</code> and <code>RUNPOD_ENDPOINT_ID</code> in Vercel — the steps are in <code>render-worker/README.md</code>.
+        </p>
+      )}
       {!meltflexReady() && (
         <p className="rounded-xl bg-brass-soft px-3 py-2 text-sm">
           Turn this on by adding <code>MELTFLEX_API_KEY</code> (from meltflexai.com/settings) in Vercel → Settings → Environment Variables, then redeploy.
@@ -58,6 +66,11 @@ export default async function RendersPage({ params, searchParams }: { params: Pr
         shots={shots}
         focus={focus}
         canEdit={can(user.role, "design")}
+        scene={scene}
+        look={look}
+        realReady={realRenderReady()}
+        direct={!!(process.env.BLOB_READ_WRITE_TOKEN || process.env.BLOB_STORE_ID)}
+        qualities={Object.entries(QUALITY).map(([id, q]) => ({ id, label: q.label, minutes: q.minutes }))}
         renders={renders.map((r) => ({ id: r.id, shotId: r.shotId, parentId: r.parentId, kind: r.kind, status: r.status, url: r.url, error: r.error, chosen: r.chosen, prompt: r.prompt }))}
       />
     </div>
