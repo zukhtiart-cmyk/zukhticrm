@@ -160,13 +160,14 @@ size_t speak(const String &text, uint8_t **out) {
   return got;
 }
 
-bool ping(int battery) {
+Reply ping(int battery) {
   NetworkClientSecure client;
   HTTPClient http;
-  if (!open(http, client, "/api/device/ping", battery)) return false;
+  if (!open(http, client, "/api/device/ping", battery)) return parse(-1, "");
   int st = http.GET();
+  String body = http.getString();
   http.end();
-  return st == 200;
+  return parse(st, body);
 }
 
 }  // namespace net

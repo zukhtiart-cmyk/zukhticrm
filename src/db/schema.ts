@@ -1,3 +1,4 @@
+import type { CheckinAgenda } from "../lib/checkin-types";
 import type { LibraryMeta, LibraryPicks } from "@/lib/library";
 import type { HomeScene } from "../lib/home-scene";
 import type { Look, Theme } from "../lib/themes";
@@ -70,6 +71,13 @@ export const users = pgTable("users", {
   phone: text("phone"),
   active: boolean("active").notNull().default(true),
   officeId: text("office_id").references(() => offices.id),
+  /** Included in Zuki's three daily check-in calls. */
+  checkinCalls: boolean("checkin_calls").notNull().default(true),
+  /** WhatsApp calling: null = not asked yet, waiting = asked, ok = allowed, declined = said no. */
+  callState: text("call_state"),
+  callStateAt: timestamp("call_state_at", { withTimezone: true }),
+  /** Calls missed in a row. WhatsApp withdraws permission after four, so Zuki stops calling before that. */
+  missedCalls: integer("missed_calls").notNull().default(0),
   createdAt: created(),
 });
 
@@ -813,3 +821,43 @@ export const meetingsRelations = relations(meetings, ({ one }) => ({
   lead: one(leads, { fields: [meetings.leadId], references: [leads.id] }),
   project: one(projects, { fields: [meetings.projectId], references: [projects.id] }),
 }));
+
+/** Zuki's daily check-ins with the team: one row per person per time slot (or per "Call now"). */
+export const checkins = pgTable(
+  "checkins",
+  {
+    id: id(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** The person's local date (2026-12-30) and slot ("10:00", or "now-…" when started by hand). */
+    day: text("day").notNull(),
+    slot: text("slot").notNull(),
+    /** placing | calling | waiting (for permission) | done | missed | declined | failed | messaged */
+    status: text("status").notNull().default("placing"),
+    /** Plain-words reason shown on the Daily calls page. */
+    note: text("note"),
+    agenda: jsonb("agenda").$type<CheckinAgenda>().notNull(),
+    conversationId: text("conversation_id").unique(),
+    /** The conversation in progress (same shape as WhatsApp and the desk device). */
+    state: jsonb("state").notNull().default({}),
+    awaitingConfirm: boolean("awaiting_confirm").notNull().default(false),
+    /** How many times the caller passed something to the CRM. */
+    turns: integer("turns").notNull().default(0),
+    /** What was saved in the CRM, one line each. */
+    saved: jsonb("saved").$type<string[]>().notNull().default([]),
+    /** Heard but not confirmed: waiting for a YES on WhatsApp. */
+    unconfirmed: jsonb("unconfirmed").$type<string[]>().notNull().default([]),
+    transcript: jsonb("transcript").$type<{ who: "zuki" | "person"; text: string }[]>(),
+    summary: text("summary"),
+    durationSec: integer("duration_sec"),
+    messagedAt: timestamp("messaged_at", { withTimezone: true }),
+    /** The desk device asks too, at most a few times per slot. */
+    deviceAsks: integer("device_asks").notNull().default(0),
+    deviceAskedAt: timestamp("device_asked_at", { withTimezone: true }),
+    settledAt: timestamp("settled_at", { withTimezone: true }),
+    createdAt: created(),
+  },
+  (t) => [uniqueIndex("checkins_user_day_slot").on(t.userId, t.day, t.slot)],
+);
+export const checkinsRelations = relations(checkins, ({ one }) => ({ user: one(users, { fields: [checkins.userId], references: [users.id] }) }));

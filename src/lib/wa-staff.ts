@@ -5,6 +5,7 @@ import { can } from "./permissions";
 import { canTranscribe, transcribe } from "./voice-ai";
 import { downloadMedia, normalizePhone, phoneKey, sendText } from "./whatsapp";
 import type { InboundMessage } from "./wa-inbound";
+import { checkinHistory, noteCheckinReply } from "./checkins";
 import {
   EMPTY_CONV,
   staffTurn,
@@ -162,6 +163,7 @@ export async function handleStaffMessage(
       appUrl,
       photo,
       photoRef,
+      history: await checkinHistory(user.id),
       refetchPhoto: async (p) => {
         const blob = await downloadMedia(p.mediaId);
         return new File([blob], "whatsapp.jpg", { type: p.mime });
@@ -169,6 +171,7 @@ export async function handleStaffMessage(
     },
   );
   await store(user.id, out.next.state, out.next.awaiting, seen);
+  await noteCheckinReply(user.id, out, state);
   await reply(to, out.text);
   return {
     action:

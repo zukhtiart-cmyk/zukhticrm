@@ -18,8 +18,27 @@ export type AppSettings = {
   quoteNotes: QuoteNotes;
   /** Letterhead on quotes and PDFs. Logo is a PNG saved with saveFile. */
   company: CompanyProfile;
+  /** Zuki's three daily check-in calls to the team. */
+  checkins: CheckinSettings;
   /** Google Drive folder the team's phones sync glasses recordings into. */
   meetingsDrive: { folderId: string; lastCheckedAt: string | null; lastResult: string | null; lastError: string | null };
+};
+
+export type CheckinSettings = {
+  enabled: boolean;
+  /** Three whole hours in each person's local time, e.g. "10:00". */
+  times: string[];
+  sundays: boolean;
+  language: "hinglish" | "english";
+  /** WhatsApp phone number ID used for calls (blank = the CRM's own number). */
+  phoneNumberId: string;
+  /** Approved WhatsApp template that asks for permission to call. */
+  templateName: string;
+  templateLang: string;
+  /** Made in ElevenLabs by the "Set up the caller" button. */
+  agentId: string;
+  toolId: string;
+  webhookId: string;
 };
 
 export type CompanyProfile = { name: string; tagline: string; logoUrl: string | null; website: string; email: string };
@@ -31,6 +50,7 @@ const DEFAULTS: AppSettings = {
   quoteNotes: DEFAULT_NOTES,
   meetingsDrive: { folderId: "", lastCheckedAt: null, lastResult: null, lastError: null },
   company: { name: "Zukhti Home", tagline: "Turnkey interiors", logoUrl: null, website: "zukhti.com", email: "hello@zukhti.com" },
+  checkins: { enabled: false, times: ["10:00", "14:00", "18:00"], sundays: false, language: "hinglish", phoneNumberId: "", templateName: "", templateLang: "en", agentId: "", toolId: "", webhookId: "" },
   // Starting values only — check and update them on the Rates page.
   fxRates: { asOf: "not set", perINR: { INR: 1, AED: 23, CNY: 12, USD: 85, EUR: 92 } },
 };

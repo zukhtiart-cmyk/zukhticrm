@@ -14,9 +14,10 @@ import { basicUnderstand, understand } from "./voice-ai";
 import { applyVoiceUpdate } from "./voice-apply";
 import type { VoiceProposal } from "./voice-types";
 import type { Actor } from "./site-actions";
+import type { HistoryTurn } from "./assistant-types";
 
 /**
- * The staff conversation with Zuki outside the app — on WhatsApp and on the desk device.
+ * The staff conversation with Zuki outside the app — on WhatsApp, on the desk device and on check-in calls.
  * Same rules everywhere: Zuki asks for what's missing, reads it back, and saves only after a yes.
  */
 
@@ -114,7 +115,9 @@ export async function staffTurn(
   conv: Conv,
   input: {
     text: string;
-    channel: "whatsapp" | "device";
+    channel: "whatsapp" | "device" | "call";
+    /** What Zuki just asked, so a short answer ("carpentry is done") makes sense. */
+    history?: HistoryTurn[];
     appUrl: string;
     photo?: File | null;
     photoRef?: Photo | null;
@@ -125,7 +128,8 @@ export async function staffTurn(
   const { state, awaiting } = conv;
   const text = input.text.trim();
   let photo = input.photo ?? null;
-  const device = input.channel === "device";
+  // Spoken channels: the desk device and phone calls.
+  const device = input.channel !== "whatsapp";
   const first = user.name.split(" ")[0].replace(/[()]/g, "");
   const yes = device ? isShortYes(text) : YES_RE.test(text);
   const no = device ? isShortNo(text) : NO_RE.test(text);
@@ -257,7 +261,8 @@ export async function staffTurn(
     asking: state.asking,
     photos: photoIdx,
     photo,
-    channel: input.channel,
+    channel: device ? "device" : "whatsapp",
+    history: input.history,
     noCamera: device,
   });
   const next: ConvState = {

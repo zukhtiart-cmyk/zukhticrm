@@ -15,6 +15,7 @@ import {
   MessageCircle,
   Mic,
   Package,
+  PhoneCall,
   Receipt,
   Settings,
   Sofa,
@@ -36,6 +37,7 @@ const ICONS = {
   voice: Mic,
   rates: BookOpen,
   library: Sofa,
+  calls: PhoneCall,
   admin: Settings,
 };
 /** Shown in the phone bottom bar; the rest are in the desktop sidebar only. */
@@ -77,7 +79,8 @@ export function Sidebar({
         <Link href="/" className="h-display mb-8 px-2 text-2xl">
           Zukhti Home
         </Link>
-        <nav className="flex flex-1 flex-col gap-1">
+        {/* Scrolls on short screens, so the last links and Sign out stay reachable. */}
+        <nav className="-mx-4 flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-4">
           {items.map((it) => {
             const Icon = ICONS[it.icon];
             return (

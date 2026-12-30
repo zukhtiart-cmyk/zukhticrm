@@ -30,6 +30,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     { href: "/desk", label: "Voice desk", icon: "voice" },
     ...(can(user.role, "rates") ? [{ href: "/rates", label: "Rates", icon: "rates" } as NavItem] : []),
     ...(can(user.role, "design") ? [{ href: "/library", label: "3D library", icon: "library" } as NavItem] : []),
+    ...(can(user.role, "admin") ? [{ href: "/calls", label: "Daily calls", icon: "calls" } as NavItem] : []),
     ...(can(user.role, "admin") ? [{ href: "/admin", label: "Team", icon: "admin" } as NavItem] : []),
   ];
   // Recordings waiting, or the meetings Drive folder is due a check: start a background run.

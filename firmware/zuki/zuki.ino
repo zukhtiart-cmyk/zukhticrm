@@ -82,8 +82,20 @@ void netTask(void *) {
     }
     int batt = batteryPercent();
     if (j == Job::Ping) {
-      net::ping(batt);
-      job = Job::None;
+      net::Reply r = net::ping(batt);
+      if (r.ok && r.kind == "checkin" && r.say.length()) {
+        uint8_t *wav = nullptr;
+        size_t len = r.canSpeak ? net::speak(r.say, &wav) : 0;
+        // Someone started talking to Zuki meanwhile: leave them be, the CRM asks again later.
+        if (app == App::Ready && job == Job::Ping) {
+          result.reply = r;
+          result.wav = wav;
+          result.wavLen = len;
+          result.ready = true;
+        } else if (wav)
+          free(wav);
+      }
+      if (job == Job::Ping) job = Job::None;  // keep a turn that was queued in the meantime
       continue;
     }
     net::Reply r = j == Job::Hello ? net::hello(batt) : net::turnAudio(jobAudio, jobAudioLen, batt);
@@ -351,7 +363,7 @@ void handleReply() {
   if (result.wav && result.wavLen) {
     played = audio::play(result.wav, result.wavLen);
     free(result.wav);
-  } else if (afterMood == Mood::Happy)
+  } else if (afterMood == Mood::Happy || r.kind == "checkin")
     audio::chime(true);
   result.wav = nullptr;
   result.ready = false;
@@ -558,6 +570,12 @@ void loop() {
     afterWifi();
   }
   // A reply from the CRM.
+  if (result.ready && result.reply.kind == "checkin" && app != App::Ready) {
+    // A tap came first: drop the check-in question.
+    if (result.wav) free(result.wav);
+    result.wav = nullptr;
+    result.ready = false;
+  }
   if (result.ready) handleReply();
   // Recording finished.
   bool heard;

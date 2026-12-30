@@ -2,6 +2,7 @@ import "server-only";
 import crypto from "node:crypto";
 import { and, eq, gt } from "drizzle-orm";
 import { db, devices, users } from "@/db";
+import { checkinHistory, noteCheckinReply } from "./checkins";
 import { can } from "./permissions";
 import {
   EMPTY_CONV,
@@ -107,11 +108,14 @@ function loadConv(dev: Dev["device"]): Conv {
 
 /** One spoken turn on the device: same conversation as WhatsApp, saved per device. */
 export async function deviceTurn(d: Dev, text: string, appUrl: string) {
-  const out = await staffTurn(d.user, loadConv(d.device), {
+  const conv = loadConv(d.device);
+  const out = await staffTurn(d.user, conv, {
     text,
     channel: "device",
     appUrl,
+    history: await checkinHistory(d.user.id),
   });
+  await noteCheckinReply(d.user.id, out, conv.state);
   await db
     .update(devices)
     .set({

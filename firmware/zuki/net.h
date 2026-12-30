@@ -25,6 +25,7 @@ Reply turnAudio(const uint8_t *wav, size_t len, int battery);
 Reply turnText(const String &text, int battery);
 /** Zuki's voice as WAV into PSRAM (caller frees with free()). Returns length, 0 if no voice service. */
 size_t speak(const String &text, uint8_t **out);
-bool ping(int battery);
+/** Quiet check-in. When Zuki has a daily check-in to ask, kind is "checkin" and say holds the question. */
+Reply ping(int battery);
 
 }  // namespace net
