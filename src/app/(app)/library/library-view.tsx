@@ -194,6 +194,7 @@ function AddModel({ save, busy, direct, onError }: { save: Save; busy: boolean; 
               const f = e.target.files?.[0];
               const turn = ++picks.current;
               clear();
+              onError("");
               if (!f) return;
               if (f.size > 80 * 1024 * 1024) return onError("That file is too large (max 80 MB). Ask for a lighter version.");
               setReading(true);
@@ -305,7 +306,7 @@ export function LibraryView({ items, direct }: { items: Item[]; direct: boolean 
         </p>
       )}
       <Section title={tab === "material" ? "Add a laminate, tile, marble or fabric" : "Add furniture"}>
-        {tab === "material" ? <AddMaterial save={save} busy={busy} /> : <AddModel save={save} busy={busy} direct={direct} onError={(text) => setMsg({ text, bad: true })} />}
+        {tab === "material" ? <AddMaterial save={save} busy={busy} /> : <AddModel save={save} busy={busy} direct={direct} onError={(text) => setMsg(text ? { text, bad: true } : null)} />}
       </Section>
       <div className="flex flex-wrap items-center gap-3">
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, code or supplier" aria-label="Search the library" className="input max-w-xs" />
