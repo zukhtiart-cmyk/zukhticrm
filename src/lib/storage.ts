@@ -65,6 +65,23 @@ export async function readStoredFile(url: string): Promise<{ bytes: Buffer; type
   return { bytes: Buffer.from(await res.arrayBuffer()), type: res.headers.get("content-type") || typeOf(url) };
 }
 
+/** Opens a stored file as a stream, for files too big to hold in memory (3D models). */
+export async function streamStoredFile(url: string): Promise<{ body: ReadableStream | Uint8Array<ArrayBuffer>; type: string }> {
+  if (url.startsWith("/files/") && (process.env.BLOB_READ_WRITE_TOKEN || process.env.BLOB_STORE_ID || process.env.VERCEL)) {
+    const { get } = await import("@vercel/blob");
+    const r = await get(url.slice("/files/".length).split("?")[0], { access: "private" });
+    if (!r || r.statusCode !== 200) throw new Error("Stored file not found.");
+    return { body: r.stream, type: r.blob.contentType || "application/octet-stream" };
+  }
+  if (/^https:/.test(url)) {
+    const r = await fetch(url);
+    if (!r.ok || !r.body) throw new Error("Stored file not found.");
+    return { body: r.body, type: r.headers.get("content-type") || "application/octet-stream" };
+  }
+  const f = await readStoredFile(url);
+  return { body: new Uint8Array(f.bytes), type: f.type };
+}
+
 /** Adds the portal token to private file links so clients can open them from the portal. */
 export function portalFileUrl(url: string, token: string) {
   return url.startsWith("/files/") ? `${url}?t=${encodeURIComponent(token)}` : url;

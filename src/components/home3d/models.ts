@@ -35,6 +35,7 @@ function mesh(g: THREE.BufferGeometry, m: M, x: number, y: number, z: number, ca
 /** Box with its bottom at y. */
 function B(G: THREE.Group, w: number, h: number, d: number, m: M, x = 0, y = 0, z = 0, r = 0) {
   const o = mesh(boxGeo(w, h, d, r), m, x, y + h / 2, z);
+  if (r > 0) o.userData.rb = r; // rounded box: real renders turn the soft ones into proper cushions
   G.add(o);
   return o;
 }
@@ -53,7 +54,22 @@ function legs(G: THREE.Group, w: number, d: number, h: number, m: M, inset = 0.0
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) B(G, t, h, t, m, sx * (w / 2 - inset), 0, sz * (d / 2 - inset));
 }
 
-function plant(G: THREE.Group, M: Mats, size: number, x = 0, z = 0) {
+/** A named part inside a piece (a vase, a chair, the TV), so real renders can swap it on its own. */
+function part(P: THREE.Group, kind: string, x: number, y: number, z: number, data: Record<string, unknown> = {}) {
+  const g = new THREE.Group();
+  g.position.set(x, y, z);
+  g.userData = { kind, ...data };
+  P.add(g);
+  return g;
+}
+function vase(P: THREE.Group, M: Mats, rt: number, rb: number, h: number, x: number, y: number, z: number) {
+  C(part(P, "vase", x, y, z, { h }), rt, rb, h, M.ceramic);
+}
+
+function plant(P: THREE.Group, M: Mats, size: number, px = 0, pz = 0, py = 0) {
+  const G = part(P, "potplant", px, py, pz, { size });
+  const x = 0,
+    z = 0;
   C(G, size * 0.32, size * 0.25, size * 0.55, M.pot, x, 0, z);
   const h = size * 1.6;
   for (let i = 0; i < 9; i++) {
@@ -63,7 +79,11 @@ function plant(G: THREE.Group, M: Mats, size: number, x = 0, z = 0) {
   }
 }
 
-function lamp(G: THREE.Group, M: Mats, x: number, y: number, z: number) {
+function lamp(P: THREE.Group, M: Mats, px: number, py: number, pz: number) {
+  const G = part(P, "table_lamp", px, py, pz);
+  const x = 0,
+    y = 0,
+    z = 0;
   C(G, 0.06, 0.08, 0.04, M.metal, x, y, z);
   C(G, 0.012, 0.012, 0.3, M.metal, x, y + 0.04, z, 8);
   C(G, 0.1, 0.14, 0.18, M.linen, x, y + 0.3, z);
@@ -133,7 +153,7 @@ const builders: Record<Item["kind"], (G: THREE.Group, it: Item, M: Mats) => void
     for (let i = 0; i < 3; i++) B(G, w - 0.06, 0.005, 0.005, M.woodDark, 0, 0.3 + i * 0.2, d / 2);
     const mirror = B(G, w * 0.6, 0.8, 0.02, M.chrome, 0, 1.1, -d / 2 + 0.03, 0.01);
     mirror.castShadow = false;
-    plant(G, M, 0.18, w / 2 - 0.15, 0);
+    plant(G, M, 0.18, w / 2 - 0.15, 0, 0.83);
   },
   desk(G, { w, d }, M) {
     B(G, w, 0.04, d, M.wood, 0, 0.72, 0, 0.01);
@@ -157,13 +177,11 @@ const builders: Record<Item["kind"], (G: THREE.Group, it: Item, M: Mats) => void
       B(G, 0.06, 0.73, td - 0.25, M.woodDark, sx * (tw / 2 - 0.2), 0, 0);
     }
     const chair = (x: number, z: number, rot: number) => {
-      const g = new THREE.Group();
+      const g = part(G, "dining_chair", x, 0, z, { w: 0.46, d: 0.52, h: 0.95, colors: { fabric: M.kit.fabric } });
       B(g, 0.44, 0.06, 0.44, M.fabric, 0, 0.44, 0, 0.03);
       B(g, 0.44, 0.45, 0.05, M.fabric, 0, 0.5, -0.2, 0.025);
       legs(g, 0.44, 0.44, 0.44, M.woodDark, 0.04, 0.03);
-      g.position.set(x, 0, z);
       g.rotation.y = rot;
-      G.add(g);
     };
     const perSide = seats === 6 ? 3 : 2;
     for (let i = 0; i < perSide; i++) {
@@ -183,31 +201,41 @@ const builders: Record<Item["kind"], (G: THREE.Group, it: Item, M: Mats) => void
     if (plinth) B(G, w - 0.04, 0.06, d - 0.06, M.woodDark, 0, 0, 0, 0.01);
     else legs(G, w - 0.1, d - 0.1, 0.12, M.legs, 0.04, 0.035);
     const y0 = plinth ? 0.06 : 0.12;
-    B(G, w, seatH - y0 - 0.12, d, soft, 0, y0, 0, 0.05); // base
+    B(G, w - 0.03, seatH - y0 - 0.12, d - 0.03, soft, 0, y0, 0, 0.03); // base
     // back
     if (style === "curved") {
-      const back = new THREE.Mesh(new THREE.CylinderGeometry(w / 2, w / 2, 0.42, 32, 1, false, Math.PI / 2 + 0.5, Math.PI - 1.0), soft);
-      back.scale.set(1, 1, (d * 0.55) / (w / 2));
-      back.position.set(0, seatH + 0.15, 0.1);
-      back.castShadow = true;
+      // A thick upholstered back that sweeps round from one arm to the other.
+      const a0 = Math.PI + 0.35,
+        a1 = 2 * Math.PI - 0.35,
+        ry = d * 0.6;
+      const arc = new THREE.Shape();
+      arc.absellipse(0, 0, w / 2, ry, a0, a1, false, 0);
+      arc.absellipse(0, 0, w / 2 - 0.2, ry - 0.2, a1, a0, true, 0);
+      arc.closePath();
+      const bev = 0.05;
+      const geo = new THREE.ExtrudeGeometry(arc, { depth: seatH + 0.36 - y0 - bev * 2, bevelEnabled: true, bevelSize: bev, bevelThickness: bev, bevelOffset: -bev, bevelSegments: 5, curveSegments: 40 });
+      geo.rotateX(Math.PI / 2); // drawn flat, stood up: shape y becomes z
+      const back = new THREE.Mesh(geo, soft);
+      back.position.set(0, seatH + 0.36 - bev, ry - d / 2);
+      back.castShadow = back.receiveShadow = true;
       G.add(back);
-      B(G, w * 0.82, 0.42, 0.2, soft, 0, seatH - 0.06, -d / 2 + 0.12, 0.09);
     } else {
       const bh = style === "low" ? 0.32 : 0.45;
-      B(G, w, bh, 0.22, soft, 0, seatH - 0.02, -d / 2 + 0.11, 0.07);
+      B(G, w, seatH - 0.02 + bh - y0, 0.22, soft, 0, y0, -d / 2 + 0.11, 0.07);
       if (style === "tufted") for (let i = 0; i < Math.round(w / 0.2); i++) for (let j = 0; j < 2; j++) S(G, 0.012, M.woodDark, -w / 2 + 0.15 + i * 0.2 + (j % 2) * 0.1, seatH + 0.12 + j * 0.15, -d / 2 + 0.225).castShadow = false;
     }
     // arms
     if (style !== "low") {
       for (const sx of [-1, 1]) {
-        if (style === "track") B(G, 0.1, 0.24, d, soft, sx * (w / 2 - 0.05), seatH - 0.02, 0, 0.02);
+        if (style === "track") B(G, 0.1, seatH + 0.22 - y0, d, soft, sx * (w / 2 - 0.05), y0, 0, 0.02);
         else if (style === "tufted") {
           const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, d, 20), soft);
           arm.rotation.x = Math.PI / 2;
           arm.position.set(sx * (w / 2 - 0.1), seatH + 0.1, 0);
           arm.castShadow = true;
           G.add(arm);
-        } else B(G, 0.18, 0.28, d, soft, sx * (w / 2 - 0.09), seatH - 0.02, 0, style === "curved" ? 0.09 : 0.07);
+          B(G, 0.18, seatH + 0.1 - y0, d - 0.02, soft, sx * (w / 2 - 0.1), y0, 0, 0.02);
+        } else B(G, 0.18, seatH + 0.26 - y0, d, soft, sx * (w / 2 - 0.09), y0, 0, style === "curved" ? 0.09 : 0.07);
       }
     }
     const inner = style === "low" ? w - 0.04 : w - 0.36;
@@ -215,17 +243,17 @@ const builders: Record<Item["kind"], (G: THREE.Group, it: Item, M: Mats) => void
     const cw = inner / n;
     for (let i = 0; i < n; i++) {
       const x = -inner / 2 + cw * (i + 0.5);
-      B(G, cw - 0.02, 0.14, d - 0.3, soft, x, seatH - 0.02, 0.06, 0.06);
+      B(G, cw - 0.01, 0.17, d - 0.24, soft, x, seatH - 0.12, 0.1, 0.06);
       if (style !== "curved") {
-        const bc = B(G, cw - 0.06, 0.4, 0.14, soft, x, seatH + 0.08, -d / 2 + 0.28, 0.07);
+        const bc = B(G, cw - 0.06, 0.4, 0.14, soft, x, seatH + 0.03, -d / 2 + 0.28, 0.07);
         bc.rotation.x = -0.12;
       }
     }
     B(G, 0.42, 0.42, 0.12, M.fabricAlt, -w / 2 + 0.45, seatH + 0.12, -d / 2 + 0.38, 0.06).rotation.set(-0.2, 0.25, 0);
     B(G, 0.4, 0.4, 0.12, M.accent, w / 2 - 0.45, seatH + 0.12, -d / 2 + 0.38, 0.06).rotation.set(-0.2, -0.25, 0);
     if (opts?.l) {
-      B(G, 0.85, seatH - 0.12, 0.75, soft, w / 2 - 0.6, 0.12, d / 2 + 0.35, 0.05);
-      B(G, 0.8, 0.14, 0.72, soft, w / 2 - 0.6, seatH, d / 2 + 0.35, 0.06);
+      B(G, 0.85, seatH - 0.12 - y0, 0.8, soft, w / 2 - 0.6, y0, d / 2 + 0.35, 0.03);
+      B(G, 0.83, 0.17, 0.78, soft, w / 2 - 0.6, seatH - 0.12, d / 2 + 0.36, 0.06);
     }
   },
   armchair(G, { w, d }, M) {
@@ -239,19 +267,20 @@ const builders: Record<Item["kind"], (G: THREE.Group, it: Item, M: Mats) => void
     B(G, w, 0.04, d, M.wood, 0, 0.38, 0, 0.015);
     B(G, w - 0.12, 0.02, d - 0.12, M.woodDark, 0, 0.12, 0, 0.01);
     legs(G, w, d, 0.38, M.legs, 0.05, 0.03);
-    B(G, 0.28, 0.04, 0.2, M.accent, -0.2, 0.42, 0.02, 0.01);
-    B(G, 0.24, 0.03, 0.18, M.fabricAlt, -0.2, 0.46, 0.02, 0.01);
-    C(G, 0.06, 0.05, 0.15, M.ceramic, 0.25, 0.42, -0.05);
+    const books = part(G, "decor", -0.2, 0.42, 0.02);
+    B(books, 0.28, 0.04, 0.2, M.accent, 0, 0, 0, 0.004);
+    B(books, 0.24, 0.03, 0.18, M.woodDark, 0, 0.04, 0, 0.004);
+    vase(G, M, 0.06, 0.05, 0.15, Math.min(0.25, w / 4), 0.42, -0.05);
   },
   tv_unit(G, { w, d }, M) {
     B(G, w, 0.38, d, M.wood, 0, 0.18, 0, 0.015);
     const n = Math.max(2, Math.round(w / 0.6));
     for (let i = 1; i < n; i++) B(G, 0.005, 0.34, 0.005, M.woodDark, -w / 2 + (w / n) * i, 0.2, d / 2);
     const tvW = Math.min(1.45, w * 0.7);
-    const tv = B(G, tvW, tvW * 0.57, 0.04, M.screen, 0, 0.95, -d / 2 + 0.05, 0.01);
+    const tv = B(part(G, "tv", 0, 0.95, -d / 2 + 0.05), tvW, tvW * 0.57, 0.04, M.screen, 0, 0, 0, 0.01);
     tv.castShadow = false;
-    plant(G, M, 0.2, w / 2 - 0.2, 0);
-    C(G, 0.05, 0.05, 0.22, M.ceramic, -w / 2 + 0.2, 0.56, 0);
+    plant(G, M, 0.16, w / 2 - 0.2, 0, 0.56);
+    vase(G, M, 0.05, 0.05, 0.22, -w / 2 + 0.2, 0.56, 0);
   },
   rug(G, { w, d }, M) {
     const r = B(G, w, 0.012, d, M.rug, 0, 0.004, 0);
@@ -275,8 +304,8 @@ const builders: Record<Item["kind"], (G: THREE.Group, it: Item, M: Mats) => void
     legs(G, w, d, 0.12, M.metal, 0.06, 0.03);
     const n = Math.max(2, Math.round(w / 0.45));
     for (let i = 1; i < n; i++) B(G, 0.005, 0.68, 0.005, M.wood, -w / 2 + (w / n) * i, 0.14, d / 2);
-    C(G, 0.09, 0.07, 0.3, M.ceramic, -w / 4, 0.84, 0);
-    B(G, 0.6, 0.45, 0.03, M.art[1], w / 6, 0.84, -d / 2 + 0.06).rotation.x = -0.08;
+    vase(G, M, 0.09, 0.07, 0.3, -w / 4, 0.84, 0);
+    B(part(G, "decor", w / 6, 0.84, -d / 2 + 0.06), 0.6, 0.45, 0.03, M.art[1]).rotation.x = -0.08;
   },
   counter(G, { w, d, opts }, M) {
     B(G, w, 0.1, d - 0.05, M.woodDark, 0, 0, -0.025); // plinth
@@ -379,7 +408,7 @@ const builders: Record<Item["kind"], (G: THREE.Group, it: Item, M: Mats) => void
     B(G, w, 0.04, d, M.wood, 0, 0.8, 0, 0.01);
     B(G, w - 0.1, 0.02, d - 0.06, M.wood, 0, 0.2, 0);
     for (const sx of [-1, 1]) B(G, 0.035, 0.8, d - 0.04, M.metal, sx * (w / 2 - 0.05), 0, 0);
-    C(G, 0.08, 0.06, 0.28, M.ceramic, -w / 4, 0.84, 0);
+    vase(G, M, 0.08, 0.06, 0.28, -w / 4, 0.84, 0);
     S(G, 0.08, M.brass, w / 4, 0.92, 0, 1, 1, 1);
   },
   shoe_cabinet(G, { w, d }, M) {
@@ -549,7 +578,19 @@ export function buildItem(it: Item, M: Mats) {
   builders[it.kind]?.(G, it, M);
   G.position.set(it.x, 0, it.y);
   G.rotation.y = it.rot;
-  G.userData.kind = it.kind;
+  const k = M.kit;
+  // Travels into the exported 3D file: what this is, its size and style, for the real-render library.
+  Object.assign(G.userData, {
+    kind: it.kind,
+    room: it.room,
+    w: it.w,
+    d: it.d,
+    l: !!it.opts?.l,
+    linear: !!it.opts?.linear,
+    round: !!it.opts?.round,
+    style: { sofa: k.sofa, legs: k.legs, fixture: k.fixture, feature: k.feature.pattern ? "pattern" : k.feature.treatment, featureColor: k.feature.color },
+    colors: { fabric: k.fabric, fabricAlt: k.fabricAlt },
+  });
   return G;
 }
 

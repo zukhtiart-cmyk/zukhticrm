@@ -16,7 +16,11 @@ RUN wget -q https://download.blender.org/release/Blender${BLENDER_SERIES}/blende
 
 RUN pip3 install --no-cache-dir runpod==1.7.9
 
-COPY render_job.py handler.py /worker/
+# Starter furniture and materials (Poly Haven, CC0), baked in so renders never wait for them.
+COPY library.json fetch_library.py /worker/
+RUN python3 /worker/fetch_library.py /worker/library 2k
+
+COPY render_job.py library.py handler.py /worker/
 ENV BLENDER_BIN=/opt/blender/blender
 # Lets RunPod find the NVIDIA driver (OptiX/CUDA) at run time.
 ENV NVIDIA_DRIVER_CAPABILITIES=compute,utility,graphics

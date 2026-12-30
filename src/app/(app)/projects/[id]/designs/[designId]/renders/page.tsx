@@ -1,15 +1,17 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { and, desc, eq } from "drizzle-orm";
-import { db, designRenders, designs } from "@/db";
+import { and, asc, desc, eq } from "drizzle-orm";
+import { db, designRenders, designs, libraryItems } from "@/db";
 import { can } from "@/lib/permissions";
 import { normaliseScene } from "@/lib/home-scene";
 import { normaliseLook } from "@/lib/themes";
+import { normalisePicks } from "@/lib/library";
 import { renderPrompt } from "@/lib/render-prompt";
 import { CREDITS, meltflexReady } from "@/lib/meltflex";
 import { QUALITY, realRenderReady } from "@/lib/realrender";
 import { assertProjectAccess } from "../../../../data";
 import { RendersGallery } from "./gallery";
+import { LibraryPicker } from "./library-picker";
 
 export const maxDuration = 300;
 
@@ -22,6 +24,7 @@ export default async function RendersPage({ params, searchParams }: { params: Pr
   const scene = normaliseScene(d.scene);
   const look = normaliseLook(d.look, d.render?.interiorStyle);
   const renders = await db.query.designRenders.findMany({ where: eq(designRenders.designId, d.id), orderBy: desc(designRenders.createdAt) });
+  const library = can(user.role, "design") ? await db.query.libraryItems.findMany({ where: eq(libraryItems.active, true), orderBy: asc(libraryItems.name) }) : [];
   const shots = look.shots.map((s) => ({ ...s, prompt: renderPrompt(scene, look, s) }));
   return (
     <div className="grid gap-4">
@@ -59,6 +62,9 @@ export default async function RendersPage({ params, searchParams }: { params: Pr
           </Link>
           , frame a view and use Shots → 📷 Save this view.
         </p>
+      )}
+      {can(user.role, "design") && (
+        <LibraryPicker projectId={project.id} designId={d.id} picks={normalisePicks(d.library)} items={library.map((i) => ({ id: i.id, kind: i.kind, category: i.category, name: i.name, code: i.code, supplier: i.supplier, thumbUrl: i.thumbUrl }))} />
       )}
       <RendersGallery
         projectId={project.id}

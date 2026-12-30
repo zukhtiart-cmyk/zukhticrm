@@ -16,10 +16,15 @@ import math
 import os
 import re
 import sys
+import tempfile
 import time
 
 import bpy
+import numpy as np
 from mathutils import Vector
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import library  # noqa: E402
 
 # ---------------------------------------------------------------- helpers
 
@@ -211,6 +216,8 @@ def upgrade_materials(job):
             set_in(bsdf, "Sheen Weight", 0.3)
             set_in(bsdf, "Transmission Weight", 0.35 if key == "curtain" else 0.6)
             set_in(bsdf, "Subsurface Weight", 0.1)
+        elif key == "legs" and bsdf.inputs["Metallic"].default_value > 0.5:
+            pass  # brass or black metal legs
         elif key in WOODS:
             add_wood_grain(mat, bsdf)
         elif key in ("cabinet",):
@@ -295,6 +302,9 @@ def setup_world_and_sun(job):
 
 def add_lamps(job):
     level = float(job.get("mood", {}).get("lamps", 0))
+    if job.get("camera", {}).get("walk"):
+        # Interior photographers add a little soft light even by day, so rooms away from the window aren't black.
+        level = max(level, 0.12)
     if level <= 0.01:
         return
     for i, l in enumerate(job.get("lamps", [])):
@@ -359,6 +369,37 @@ def use_gpu():
     return None
 
 
+# How bright the middle tones of an indoor picture should be, per mood (0.18 = a normal photo).
+BRIGHTNESS = {"morning": 0.27, "golden": 0.21, "evening": 0.15, "night": 0.10, "moody": 0.085}
+
+
+# Colour temperature the camera is set to: lower takes more of the orange out of lamp light.
+WHITE = {"morning": 4700, "golden": 5600, "evening": 4600, "night": 4700, "moody": 4700}
+
+
+def meter(sc, target):
+    """Takes a tiny test picture and returns the exposure that makes it look right, like a camera's light meter."""
+    r = sc.render
+    keep = (r.resolution_percentage, sc.cycles.samples, r.filepath, r.image_settings.file_format)
+    path = os.path.join(tempfile.mkdtemp(), "meter.exr")
+    try:
+        r.resolution_percentage = max(5, round(240 / r.resolution_x * 100))
+        sc.cycles.samples = 48
+        r.image_settings.file_format = "OPEN_EXR"
+        r.filepath = path
+        bpy.ops.render.render(write_still=True)
+        img = bpy.data.images.load(path)
+        px = np.empty(len(img.pixels), dtype=np.float32)
+        img.pixels.foreach_get(px)
+        lum = px.reshape(-1, img.channels)[:, :3] @ np.array([0.2126, 0.7152, 0.0722])
+        # Ignore the brightest part (windows, lamps) and the deepest shadows.
+        lum = np.sort(lum)[int(len(lum) * 0.08) : int(len(lum) * 0.88)]
+        middle = float(np.exp(np.log(np.maximum(lum, 1e-5)).mean()))
+        return max(-9.0, min(9.0, math.log2(target / max(middle, 1e-5))))
+    finally:
+        r.resolution_percentage, sc.cycles.samples, r.filepath, r.image_settings.file_format = keep
+
+
 def render(job, out):
     sc = bpy.context.scene
     sc.render.engine = "CYCLES"
@@ -398,6 +439,17 @@ def render(job, out):
     walk = job.get("camera", {}).get("walk", False)
     sc.view_settings.exposure = EXPOSURE.get(mid, 0.5) + (0.6 if walk else -0.4)
     setup_camera(job, width, height)
+    if walk:
+        try:
+            sc.view_settings.use_white_balance = True
+            sc.view_settings.white_balance_temperature = WHITE.get(mid, 5000)
+        except Exception:
+            pass
+        try:
+            sc.view_settings.exposure = meter(sc, BRIGHTNESS.get(mid, 0.18))
+            print(f"ZK_EXPOSURE {sc.view_settings.exposure:.2f}", flush=True)
+        except Exception as e:  # noqa: BLE001
+            print(f"ZK_EXPOSURE fixed: {e}", flush=True)
     sc.render.image_settings.file_format = "JPEG"
     sc.render.image_settings.quality = 92
     sc.render.filepath = os.path.abspath(out)
@@ -415,6 +467,7 @@ def main(job_path, glb_path, out_path):
         if o.type in ("LIGHT", "CAMERA"):
             bpy.data.objects.remove(o, do_unlink=True)
     upgrade_materials(job)
+    library.apply(job)
     setup_world_and_sun(job)
     add_lamps(job)
     gpu = render(job, out_path)

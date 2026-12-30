@@ -1,0 +1,34 @@
+{
+  "source": "https://polyhaven.com (CC0: free for commercial use, no credit needed)",
+  "models": {
+    "armchair_wood": { "asset": "modern_arm_chair_01", "yaw": 0 },
+    "armchair_lounge": { "asset": "mid_century_lounge_chair", "yaw": 0 },
+    "armchair_classic": { "asset": "ArmChair_01", "yaw": 0 },
+    "sofa_tufted": { "asset": "sofa_02", "yaw": 0 },
+    "coffee_round": { "asset": "coffee_table_round_01", "yaw": 0 },
+    "coffee_wood": { "asset": "modern_coffee_table_01", "yaw": 90 },
+    "side_wood": { "asset": "side_table_01", "yaw": 0 },
+    "cabinet_slatted": { "asset": "modern_wooden_cabinet", "yaw": 0 },
+    "dining_chair": { "asset": "dining_chair_02", "yaw": 0 },
+    "plant_tall": { "asset": "potted_plant_01", "yaw": 0 },
+    "plant_broad": { "asset": "potted_plant_02", "yaw": 0 },
+    "plant_small": { "asset": "potted_plant_04", "yaw": 0 },
+    "vase_neck": { "asset": "ceramic_vase_01", "yaw": 0 },
+    "vase_jar": { "asset": "ceramic_vase_02", "yaw": 0 },
+    "vase_square": { "asset": "ceramic_vase_03", "yaw": 0 },
+    "light_globe": { "asset": "modern_ceiling_lamp_01", "yaw": 0 },
+    "light_chandelier": { "asset": "Chandelier_02", "yaw": 0 }
+  },
+  "textures": {
+    "wood": { "asset": "oak_veneer_01", "metres": 1.83 },
+    "woodDark": { "asset": "walnut_veneer", "metres": 1.8 },
+    "floor_wood": { "asset": "laminate_floor_02", "metres": 1.7 },
+    "floor_herringbone": { "asset": "herringbone_parquet", "metres": 3.4 },
+    "marble": { "asset": "marble_01", "metres": 1.5 },
+    "terrazzo": { "asset": "terrazzo_tiles", "metres": 2.0 },
+    "concrete": { "asset": "grey_plaster_02", "metres": 1.0 },
+    "linen": { "asset": "rough_linen", "metres": 0.27 },
+    "velvet": { "asset": "velour_velvet", "metres": 0.28 },
+    "wool": { "asset": "poly_wool_herringbone", "metres": 0.27 }
+  }
+}

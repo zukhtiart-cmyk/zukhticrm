@@ -17,6 +17,7 @@ import {
   Package,
   Receipt,
   Settings,
+  Sofa,
   Users,
 } from "lucide-react";
 
@@ -34,6 +35,7 @@ const ICONS = {
   snags: ClipboardCheck,
   voice: Mic,
   rates: BookOpen,
+  library: Sofa,
   admin: Settings,
 };
 /** Shown in the phone bottom bar; the rest are in the desktop sidebar only. */

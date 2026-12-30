@@ -337,6 +337,16 @@ export function makeMaterials(p: Theme) {
     if (k === "kit") continue;
     for (const m of Array.isArray(v) ? v : [v]) if (m instanceof THREE.Material) m.name = `zk_${k}`;
   }
+  // The plain colour and finish behind each drawn pattern, so the renderer can use a real texture in that colour.
+  const say = (m: THREE.Material, base: string, finish?: string) => Object.assign(m.userData, { base, ...(finish ? { finish } : {}) });
+  say(all.floor, p.floor.base, p.floor.kind);
+  say(all.wetFloor, p.wetFloor.base, p.wetFloor.kind);
+  say(all.fabric, p.fabric);
+  say(all.velvet, p.fabric);
+  say(all.fabricAlt, p.fabricAlt);
+  say(all.linen, "#f4f1ea");
+  say(all.curtain, p.curtains);
+  say(all.feature, p.feature.color, p.feature.pattern ? "pattern" : p.feature.treatment);
   return all;
 }
 

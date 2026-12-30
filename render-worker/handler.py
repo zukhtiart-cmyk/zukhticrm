@@ -1,6 +1,7 @@
 """RunPod serverless entry point for Zukhti real renders: download the scene, run Blender, return the picture."""
 
 import base64
+import concurrent.futures
 import json
 import os
 import subprocess
@@ -14,6 +15,38 @@ BLENDER = os.environ.get("BLENDER_BIN", "/opt/blender/blender")
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
+def download(url, path):
+    req = urllib.request.Request(url, headers={"User-Agent": "zukhti-render-worker"})
+    with urllib.request.urlopen(req, timeout=180) as r, open(path, "wb") as f:
+        while chunk := r.read(1 << 20):
+            f.write(chunk)
+
+
+def fetch_library(lib, folder):
+    """Downloads the firm's own picks. One that fails is left out, so the render still goes ahead."""
+    out = {"models": {}, "materials": {}}
+    jobs = []
+    for group, ext in (("models", "glb"), ("materials", "jpg")):
+        for i, (name, spec) in enumerate(((lib or {}).get(group) or {}).items()):
+            if isinstance(spec, dict) and spec.get("url"):
+                jobs.append((group, name, spec, os.path.join(folder, f"{group}-{i}.{ext}")))
+
+    def one(j):
+        group, name, spec, path = j
+        try:
+            download(spec["url"], path)
+            return group, name, {**{k: v for k, v in spec.items() if k != "url"}, "file": path}
+        except Exception as e:  # noqa: BLE001
+            print(f"library item {name} skipped: {e}", flush=True)
+            return None
+
+    with concurrent.futures.ThreadPoolExecutor(6) as ex:
+        for r in ex.map(one, jobs):
+            if r:
+                out[r[0]][r[1]] = r[2]
+    return out
+
+
 def handler(job):
     inp = job.get("input") or {}
     url = inp.get("scene_url")
@@ -22,14 +55,12 @@ def handler(job):
     with tempfile.TemporaryDirectory() as d:
         glb = os.path.join(d, "scene.glb")
         try:
-            req = urllib.request.Request(url, headers={"User-Agent": "zukhti-render-worker"})
-            with urllib.request.urlopen(req, timeout=180) as r, open(glb, "wb") as f:
-                f.write(r.read())
+            download(url, glb)
         except Exception as e:  # noqa: BLE001
             return {"error": f"Couldn't download the 3D scene: {e}"}
         job_path = os.path.join(d, "job.json")
         with open(job_path, "w") as f:
-            json.dump(inp, f)
+            json.dump({**inp, "library": fetch_library(inp.get("library"), d)}, f)
         out = os.path.join(d, "out.jpg")
         t0 = time.time()
         p = subprocess.run(

@@ -1,3 +1,4 @@
+import type { LibraryMeta, LibraryPicks } from "@/lib/library";
 import type { HomeScene } from "../lib/home-scene";
 import type { Look, Theme } from "../lib/themes";
 import { relations } from "drizzle-orm";
@@ -380,6 +381,8 @@ export const designs = pgTable("designs", {
   scene: jsonb("scene").$type<HomeScene | null>(),
   /** Theme, mood, room-by-room styling and saved camera shots (see lib/themes.ts). */
   look: jsonb("look").$type<Look | null>(),
+  /** Library furniture and materials picked for this design's real renders (see lib/library.ts). */
+  library: jsonb("library").$type<LibraryPicks | null>(),
   createdAt: created(),
 });
 
@@ -580,6 +583,24 @@ export const designThemes = pgTable("design_themes", {
   refs: jsonb("refs").$type<{ url: string; note?: string }[]>().notNull().default([]),
   createdById: text("created_by_id").references(() => users.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** The firm's furniture models and material photos (laminates, tiles, marble, fabric) for real renders. */
+export const libraryItems = pgTable("library_items", {
+  id: id(),
+  kind: text("kind").notNull(), // model | material
+  /** Models: the furniture it is (MODEL_FOR). Materials: laminate, marble, tile… (MATERIAL_TYPES). */
+  category: text("category").notNull(),
+  name: text("name").notNull(),
+  /** The supplier's code, e.g. a laminate number. */
+  code: text("code"),
+  supplier: text("supplier"),
+  fileUrl: text("file_url").notNull(),
+  thumbUrl: text("thumb_url").notNull(),
+  meta: jsonb("meta").$type<LibraryMeta>().notNull(),
+  active: boolean("active").notNull().default(true),
+  createdById: text("created_by_id").references(() => users.id, { onDelete: "set null" }),
+  createdAt: created(),
 });
 
 export const devices = pgTable("devices", {

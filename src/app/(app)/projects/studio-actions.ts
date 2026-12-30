@@ -52,7 +52,7 @@ export async function saveLook(form: FormData) {
     const prev = await db.query.designs.findFirst({ where: and(eq(designs.projectId, project.id), eq(designs.room, d.room), eq(designs.title, d.title)), orderBy: desc(designs.version) });
     const [row] = await db
       .insert(designs)
-      .values({ projectId: project.id, room: d.room, title: d.title, version: (prev?.version ?? d.version) + 1, fileUrl: fileUrl ?? d.fileUrl, fileType: "image", status: "DRAFT", uploadedById: user.id, render, scene: d.scene, look })
+      .values({ projectId: project.id, room: d.room, title: d.title, version: (prev?.version ?? d.version) + 1, fileUrl: fileUrl ?? d.fileUrl, fileType: "image", status: "DRAFT", uploadedById: user.id, render, scene: d.scene, look, library: d.library })
       .returning({ id: designs.id });
     done(project.id);
     return { id: row.id, newVersion: true };
@@ -156,7 +156,7 @@ export async function makeOption(form: FormData) {
     const look: Look = { ...normaliseLook(d.look, d.render?.interiorStyle), shots: [] };
     const [row] = await db
       .insert(designs)
-      .values({ projectId: project.id, room: d.room, title, version: 1, fileUrl: d.fileUrl, fileType: d.fileType, status: "DRAFT", uploadedById: user.id, render: { ...(d.render ?? {}), snapshot: false }, scene: d.scene, look })
+      .values({ projectId: project.id, room: d.room, title, version: 1, fileUrl: d.fileUrl, fileType: d.fileType, status: "DRAFT", uploadedById: user.id, render: { ...(d.render ?? {}), snapshot: false }, scene: d.scene, look, library: d.library })
       .returning({ id: designs.id });
     done(project.id);
     return { id: row.id };

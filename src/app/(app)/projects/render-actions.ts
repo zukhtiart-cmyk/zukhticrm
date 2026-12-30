@@ -2,10 +2,11 @@
 
 import { after } from "next/server";
 import { headers } from "next/headers";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
-import { db, designRenders, designs } from "@/db";
+import { db, designRenders, designs, libraryItems } from "@/db";
 import { readStoredFile, saveFile } from "@/lib/storage";
+import { MODEL_FOR, normalisePicks, type LibraryPicks } from "@/lib/library";
 import { normaliseLook } from "@/lib/themes";
 import { CREDITS, makePhotos, meltflexReady, startVideo, startWorld, type DesignLevel, type JobResult } from "@/lib/meltflex";
 import { signSource } from "@/lib/render-sign";
@@ -147,6 +148,37 @@ export async function makeWalkthrough(form: FormData) {
   }
 }
 
+/** Which library furniture and materials this design's real renders use. */
+export async function saveLibraryPicks(projectId: string, designId: string, picks: LibraryPicks) {
+  try {
+    const { project, d } = await load(projectId, designId);
+    await db.update(designs).set({ library: normalisePicks(picks) }).where(eq(designs.id, d.id));
+    done(project.id);
+    return { ok: true };
+  } catch (e) {
+    return { error: (e as Error).message };
+  }
+}
+
+/** The picked library files as signed links the render worker can download. */
+async function libraryForWorker(v: unknown, base: string) {
+  const picks = normalisePicks(v);
+  const ids = [...new Set([...Object.values(picks.materials), ...Object.values(picks.models)])];
+  const rows = ids.length ? await db.query.libraryItems.findMany({ where: and(inArray(libraryItems.id, ids), eq(libraryItems.active, true)) }) : [];
+  const link = (id: string) => `${base}/api/renders/library/${id}?${signSource(`lib:${id}`, 6 * 3600)}`;
+  const materials: Record<string, unknown> = {};
+  const models: Record<string, unknown> = {};
+  for (const [surface, id] of Object.entries(picks.materials)) {
+    const r = rows.find((x) => x.id === id && x.kind === "material");
+    if (r) materials[surface] = { url: link(r.id), w: r.meta.w, h: r.meta.h, gloss: r.meta.gloss, turn: r.meta.turn ? 90 : 0, joint: r.category === "tile" };
+  }
+  for (const [what, id] of Object.entries(picks.models)) {
+    const r = rows.find((x) => x.id === id && x.kind === "model");
+    if (r) for (const kind of MODEL_FOR[what].kinds) models[kind] = { url: link(r.id), yaw: r.meta.yaw ?? 0, scale: r.meta.scale ?? 1 };
+  }
+  return { materials, models };
+}
+
 /**
  * A real render (Blender Cycles on a GPU) of a saved shot. The browser has already exported the shot's 3D scene
  * as a GLB file and uploaded it; here we queue the job and the gallery checks back.
@@ -173,10 +205,12 @@ export async function makeRealRender(form: FormData) {
       .insert(designRenders)
       .values({ designId: d.id, shotId: shot.id, kind: "photo", status: "working", prompt: `cycles:${quality}`, sourceUrl: shot.url ?? null, sceneUrl, createdById: user.id })
       .returning({ id: designRenders.id });
-    const src = `${await origin()}/api/renders/scene/${row.id}?${signSource(`scene:${row.id}`, 6 * 3600)}`;
+    const base = await origin();
+    const library = await libraryForWorker(d.library, base);
+    const src = `${base}/api/renders/scene/${row.id}?${signSource(`scene:${row.id}`, 6 * 3600)}`;
     after(async () => {
       try {
-        const jobId = await startRealRender({ ...job, scene_url: src, width: q.width, height: q.height, samples: q.samples, quality });
+        const jobId = await startRealRender({ ...job, library, scene_url: src, width: q.width, height: q.height, samples: q.samples, quality });
         await db.update(designRenders).set({ poll: `runpod:${jobId}`, updatedAt: new Date() }).where(eq(designRenders.id, row.id));
       } catch (e) {
         await fail([row.id], e);
