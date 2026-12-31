@@ -76,11 +76,11 @@ The Team page shows each device's battery and when it was last online, and can r
 
 **Interactive pipeline.** On Leads, drag a card to another stage (long-press on a phone) — it saves straight away and is noted on the lead's history. Stat cards and project cards lean toward the mouse with a soft light; project cards show a stage trail with the current stage glowing.
 
-**Daily calls.** Three times a day Zuki phones each team member on WhatsApp, asks about their projects (quietest first) and what is pending for their role, reads back what it understood and saves it after a spoken yes. Set it up on the *Daily calls* page (owner and admin), which lists the steps and what is still missing.
+**Daily calls.** Three times a day Zuki phones each team member on WhatsApp, asks about their projects (quietest first) and what is pending for their role, updates the CRM and says what it changed. Set it up on the *Daily calls* page (owner and admin), which lists the steps and what is still missing.
 
 - **Who is asked what**: people who manage projects are asked about those; everyone else about the live projects in their office. Pending items (late orders, approvals, client payments, snags, leads, visits) follow the role.
 - **Missed calls** become a WhatsApp message with the same questions; a reply updates the CRM. WhatsApp withdraws permission after four missed calls in a row, so Zuki slows down after two and stops after three until an admin presses *Start calling again*.
-- **Call ended before a yes?** Nothing is saved; Zuki asks for a YES on WhatsApp and the page shows what is waiting.
+- **What is saved when**: progress, orders, visits, problems and snags are saved straight away; a correction (“no, 70%”) replaces the figure. If something essential is unclear Zuki asks first. Payments, expenses and bills still need a spoken yes; if the call ends before that, nothing is saved, Zuki asks for a YES on WhatsApp and the page shows what is waiting.
 - **Desk device** (firmware 0.3+): asks the same questions out loud if the call was missed or couldn't be made.
 - **Parts**: `src/lib/checkins.ts` (schedule, results), `checkin-agenda.ts` (questions), `caller.ts` (ElevenLabs), `/api/checkins/turn` (used during the call), `/api/cron/checkins/*` (one daily run per possible hour, so it works on every Vercel plan; on the free plan a call can come up to an hour late).
 - **Needs**: `ELEVENLABS_API_KEY`, `CRON_SECRET`, `AUTH_SECRET`, `APP_URL`, a WhatsApp number with calling allowed, and an approved call permission template.

@@ -14,7 +14,7 @@ import { normalizePhone, sendTemplate, sendText, templateConfigured, whatsappCon
 
 /**
  * Zuki's daily check-ins: three times a day it phones each team member on WhatsApp, asks about their
- * projects and pending items, and saves what they confirm. Missed calls turn into a WhatsApp message,
+ * projects and pending items, and saves what they report. Missed calls turn into a WhatsApp message,
  * and the desk device asks the same questions.
  */
 type Row = typeof checkins.$inferSelect;
@@ -193,7 +193,7 @@ export async function callNow(userId: string) {
 
 // ---------- During the call ----------
 
-/** One thing the person said on the call. Same conversation rules as WhatsApp: read back, save only after a yes. */
+/** One thing the person said on the call. Everyday updates are saved at once; money waits for a yes. */
 export async function callTurn(id: string, message: string, appUrl: string) {
   const row = await db.query.checkins.findFirst({ where: eq(checkins.id, id), with: { user: true } });
   if (!row || row.settledAt) return null;
@@ -242,7 +242,7 @@ async function sendQuestions(row: Row, u: Person, tz: string, why: "missed" | "w
   else await db.update(checkins).set({ messagedAt: new Date() }).where(eq(checkins.id, row.id));
 }
 
-/** Things said on the call but never confirmed: ask for a YES on WhatsApp instead of saving or losing them. */
+/** Things said on the call but not saved (money without a yes, or something unclear): ask for a YES on WhatsApp instead of saving or losing them. */
 async function askToConfirm(row: Row, u: Person, tz: string, next: Conv, lines: string[]) {
   const session = await db.query.assistantSessions.findFirst({ where: eq(assistantSessions.userId, u.id) });
   const busy = !!session && Date.now() - session.updatedAt.getTime() < 3 * HOUR && ((session.state as Partial<ConvState>).actions?.length ?? 0) > 0;

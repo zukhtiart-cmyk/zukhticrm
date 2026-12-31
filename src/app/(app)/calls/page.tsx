@@ -48,7 +48,7 @@ export default async function CallsPage() {
 
   return (
     <>
-      <PageHeader title="Daily calls" subtitle="Zuki phones the team on WhatsApp, asks about their projects and pending items, and saves what they confirm." />
+      <PageHeader title="Daily calls" subtitle="Zuki phones the team on WhatsApp, asks about their projects and pending items, and updates the CRM. Money is saved only after a yes." />
       <div className="grid gap-5">
         <Section title="Settings">
           <SettingsForm s={s} ownNumber={!!process.env.WHATSAPP_PHONE_NUMBER_ID} />

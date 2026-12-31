@@ -18,7 +18,8 @@ import type { HistoryTurn } from "./assistant-types";
 
 /**
  * The staff conversation with Zuki outside the app — on WhatsApp, on the desk device and on check-in calls.
- * Same rules everywhere: Zuki asks for what's missing, reads it back, and saves only after a yes.
+ * Zuki asks for what's missing, reads it back, and saves after a yes. On phone calls, everyday updates are saved
+ * straight away and Zuki says what changed; money still needs a yes.
  */
 
 export type Photo = { mediaId: string; mime: string };
@@ -50,7 +51,12 @@ export type TurnResult = {
   mood: Mood;
   /** Zuki asked something and is waiting for the answer. */
   expectAnswer: boolean;
+  /** Project updates that were saved, with what really changed (a role may not be allowed to change everything). */
+  applied?: { projectId: string; changes: string[] }[];
 };
+
+/** On a call these are saved without asking first. Payments, expenses and bills are not. */
+const SAVE_ON_CALL = new Set<AssistantAction["type"]>(["project_update", "snag"]);
 
 function describeProposal(
   p: VoiceProposal,
@@ -138,6 +144,7 @@ export async function staffTurn(
   if (awaiting && !photo && yes) {
     const results: string[] = [];
     const lines: string[] = [];
+    const applied: NonNullable<TurnResult["applied"]> = [];
     let ok = 0;
     let failed: string[] = [];
     const files: Record<number, File> = {};
@@ -188,6 +195,10 @@ export async function staffTurn(
       );
       if (res.ok) {
         ok++;
+        applied.push({
+          projectId: a.projectId,
+          changes: [...res.changes, ...p.proposal.issues.filter(Boolean).map((x) => `Problem noted: ${x}`)],
+        });
         results.push(
           `✓ Project update saved (not sent to the client — send it from the Voice Desk if needed).\n   ${input.appUrl}/projects/${a.projectId}`,
         );
@@ -227,6 +238,7 @@ export async function staffTurn(
       lines,
       mood: failed.length ? "concerned" : ok ? "happy" : "idle",
       expectAnswer: !failed.length && !!ok && !handoffs.length,
+      applied,
     };
   }
 
@@ -300,6 +312,44 @@ export async function staffTurn(
   };
   const blocking = turn.missing.filter((m) => !m.optional);
   const ready = turn.actions.length > 0 && !blocking.length;
+
+  // ---- On a call: save everyday updates now and say what changed ----
+  const proposals = Object.values(next.proposals).map((p) => p.proposal);
+  if (
+    input.channel === "call" &&
+    ready &&
+    turn.actions.every((a) => SAVE_ON_CALL.has(a.type)) &&
+    turn.actions.every((a, i) => a.type !== "project_update" || next.proposals[i]) &&
+    !proposals.some((p) => p.payments.length)
+  ) {
+    const unclear = proposals.find((p) => p.clarification)?.clarification;
+    // Answers to questions, or things this person may not record, come before the read-back in the reply.
+    const also = turn.reply.split("\n\n").slice(0, -1).join(" ");
+    const withAlso = (t: string) => [also, t].filter(Boolean).join(" ");
+    if (!unclear) {
+      const done = await staffTurn(user, { state: next, awaiting: true }, { ...input, text: "yes", photo: null, photoRef: null });
+      if (done.mood === "concerned") return done;
+      const updates = (done.applied ?? []).map((u) => `${names.project(u.projectId)}: ${u.changes.join(", ") || "added as a note"}`);
+      const others = turn.actions.flatMap((a, i) => (a.type === "snag" ? [`✓ ${card(a, i, next, names, true)}`] : []));
+      return {
+        ...done,
+        lines: [...others, ...updates.map((u) => `✓ ${u}`)],
+        say: withAlso(`${[...updates, ...others.map((l) => l.replace(/^✓\s*/, "").replace(/\.$/, ""))].join(". ")}. I've updated the CRM.`),
+        expectAnswer: false,
+      };
+    }
+    // Something essential is unclear: ask once. If it is still unclear after that, read it back and wait for a yes.
+    if (!Object.keys(state.proposals).length)
+      return {
+        kind: "asked",
+        next: { state: next, awaiting: false },
+        text: unclear,
+        say: withAlso(unclear),
+        lines: turn.actions.map((a, i) => card(a, i, next, names, true)),
+        mood: "idle",
+        expectAnswer: true,
+      };
+  }
   const waText = [
     turn.reply
       .replace(/Check (these \d+ items|the [^.]+) and tap Confirm\./, "")
